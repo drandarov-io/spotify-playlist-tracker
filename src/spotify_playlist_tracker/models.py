@@ -242,7 +242,7 @@ class DiffReport:
         for change in self.changed:
             trigger = (
                 SummaryWebhookTrigger.ID_ONLY
-                if change.changed_fields and {"spotify_id", "uri"}.issuperset(change.changed_fields)
+                if change.changed_fields and {"spotify_id", "uri", "linked_from_id"}.issuperset(change.changed_fields)
                 else SummaryWebhookTrigger.CHANGED
             )
             if trigger in triggers:

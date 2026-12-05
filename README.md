@@ -79,8 +79,8 @@ Optional variables:
   | --- | --- |
   | `baseline` | The playlist has no previous snapshot. |
   | `added`, `removed`, `reordered` | A track was added, removed, or moved, respectively. |
-  | `id_only` | A track's only changed metadata fields are `spotify_id`, `uri`, or both. |
-  | `changed` | At least one metadata field other than `spotify_id` or `uri` changed on a track. |
+  | `id_only` | A track's only changed metadata fields are any of `spotify_id`, `uri` and `linked_from_id` (Spotify relinking). |
+  | `changed` | At least one metadata field other than `spotify_id`, `uri` or `linked_from_id` changed on a track. |
   | `unavailable` | A previously available track became unavailable. This also counts as `changed` because its availability metadata changed. |
 
   For example, `TRACKER_SUMMARY_WEBHOOK_TRIGGERS=removed,unavailable` sends only for removals or newly unavailable tracks. If the same report also contains additions or changed IDs, the delivered summary includes them. Selecting triggers does not change the saved results.

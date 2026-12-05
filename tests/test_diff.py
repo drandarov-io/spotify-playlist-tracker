@@ -287,6 +287,7 @@ def test_force_summary_overrides_no_change_behavior() -> None:
 @pytest.mark.parametrize(("updates", "id_only"), [
     ({"spotify_id": "new"}, True),
     ({"uri": "spotify:track:new"}, True),
+    ({"spotify_id": "new", "uri": "spotify:track:new", "linked_from_id": "old"}, True),
     ({"spotify_id": "new", "uri": "spotify:track:new", "album": "New Album"}, False),
 ])
 def test_summary_webhook_distinguishes_id_only_from_other_metadata(updates, id_only) -> None:
