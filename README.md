@@ -109,7 +109,7 @@ Parameters:
 
 Auth behavior: if the auth file already exists, it uses or refreshes it. If it does not exist, it logs the Spotify authorization URL, waits for the callback, saves `.auth`, prints the token JSON to stdout, and continues with the check.
 
-If refresh fails and `TRACKER_SUMMARY_WEBHOOK_URL` is set, `check` sends a warning webhook payload indicating auth refresh failure and exits with status `1`.
+If refresh fails, `check` exits with status `1` and sends a warning webhook when `TRACKER_SUMMARY_WEBHOOK_URL` is set. In scheduled mode, the tracker stays running. The warning distinguishes a rejected refresh token (`invalid_grant`, reauthorize) from rejected app credentials (`invalid_client`, check the configured client ID and secret).
 
 ### `run`
 

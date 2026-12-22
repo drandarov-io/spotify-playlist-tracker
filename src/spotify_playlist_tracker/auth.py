@@ -93,14 +93,36 @@ def _make_handler(result: AuthorizationResult) -> type[BaseHTTPRequestHandler]:
 
 def _exchange_token(settings: AppSettings, form_data: dict[str, str]) -> TokenData:
     settings.spotify.validate()
-    response = httpx.post(
-        TOKEN_URL,
-        data=form_data,
-        auth=(settings.spotify.client_id, settings.spotify.client_secret),
-        headers={"Content-Type": "application/x-www-form-urlencoded"},
-        timeout=30.0,
-    )
-    response.raise_for_status()
+    try:
+        response = httpx.post(
+            TOKEN_URL,
+            data=form_data,
+            auth=(settings.spotify.client_id, settings.spotify.client_secret),
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+            timeout=30.0,
+        )
+        response.raise_for_status()
+    except httpx.RequestError as error:
+        raise AuthError(f"Could not reach the Spotify token endpoint ({type(error).__name__}).") from error
+    except httpx.HTTPStatusError as error:
+        try:
+            rejection = response.json()
+        except ValueError:
+            rejection = None
+        code = rejection.get("error") if isinstance(rejection, dict) else None
+        if code == "invalid_grant":
+            if form_data["grant_type"] == "refresh_token":
+                raise AuthError(
+                    "Spotify rejected the refresh token (invalid_grant). "
+                    "Run spotify-playlist-tracker authorize and deploy the updated auth file."
+                ) from error
+            raise AuthError("Spotify rejected the authorization code (invalid_grant). Run authorize again.") from error
+        if code == "invalid_client":
+            raise AuthError(
+                "Spotify rejected the client credentials (invalid_client). "
+                "Check SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET."
+            ) from error
+        raise AuthError(f"Spotify token request failed (HTTP {response.status_code}).") from error
     payload = response.json()
     expires_in = int(payload["expires_in"])
     refresh_token = payload.get("refresh_token") or form_data.get("refresh_token")

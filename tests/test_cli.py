@@ -5,8 +5,8 @@ from unittest.mock import Mock
 import httpx
 import pytest
 
-from spotify_playlist_tracker.cli import _build_unavailable_entry_payload, build_parser, run_check
-from spotify_playlist_tracker.auth import AuthError
+from spotify_playlist_tracker.auth import TokenStore
+from spotify_playlist_tracker.cli import _build_unavailable_entry_payload, build_parser, run_check, run_scheduled
 from spotify_playlist_tracker.models import DiffReport, PlaylistEntry, PlaylistSnapshot, TokenData
 from spotify_playlist_tracker.settings import AppSettings, PathConfig, PlaylistConfig, RuntimeConfig, SpotifyCredentials
 from spotify_playlist_tracker.spotify_api import PlaylistFetchResult, SpotifyClient
@@ -102,7 +102,15 @@ def test_run_check_keeps_id_changes_and_sends_only_for_matching_findings(monkeyp
         assert "Webhook: delivered" not in output
 
 
-def test_run_check_sends_failure_webhook_when_refresh_fails(monkeypatch, tmp_path) -> None:
+@pytest.mark.parametrize(
+    ("status_code", "response_body", "message"),
+    [
+        (400, '{"error": "invalid_grant", "error_description": "must not appear"}', "Run spotify-playlist-tracker authorize"),
+        (401, '{"error": "invalid_client"}', "Check SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET"),
+        (503, "not JSON", "Spotify token request failed (HTTP 503)"),
+    ],
+)
+def test_run_check_sends_failure_webhook_when_refresh_fails(monkeypatch, tmp_path, status_code, response_body, message) -> None:
     settings = build_settings(tmp_path)
     settings = AppSettings(
         spotify=settings.spotify,
@@ -123,15 +131,31 @@ def test_run_check_sends_failure_webhook_when_refresh_fails(monkeypatch, tmp_pat
     def fake_failure_webhook(**kwargs):
         captured.update(kwargs)
 
-    monkeypatch.setattr("spotify_playlist_tracker.cli.get_valid_token", lambda *_args, **_kwargs: (_ for _ in ()).throw(AuthError("invalid_grant")))
+    token = TokenData(access_token="access", refresh_token="refresh", expires_at=0)
+    token_store = TokenStore(settings.paths.token_file)
+    token_store.save(token)
+    monkeypatch.setattr(
+        "spotify_playlist_tracker.auth.httpx.post",
+        lambda url, **kwargs: httpx.Response(status_code, text=response_body, request=httpx.Request("POST", url)),
+    )
     monkeypatch.setattr("spotify_playlist_tracker.cli.send_failure_webhook", fake_failure_webhook)
 
     exit_code = run_check(settings)
 
     assert exit_code == 1
     assert captured["webhook_url"] == "https://example.test/hook"
-    assert "invalid_grant" in captured["markdown"]
-    assert "refresh token has expired or is invalid" in captured["markdown"]
+    assert message in captured["markdown"]
+    assert "must not appear" not in captured["markdown"]
+    assert token_store.load() == token
+
+    if status_code == 400:
+        sleep = Mock(side_effect=KeyboardInterrupt)
+        monkeypatch.setattr("spotify_playlist_tracker.cli.time.sleep", sleep)
+        captured.clear()
+        with pytest.raises(KeyboardInterrupt):
+            run_scheduled(settings)
+        sleep.assert_called_once()
+        assert message in captured["markdown"]
 
 
 def test_run_check_skips_diff_file_and_emits_raw_output_when_no_changes(monkeypatch, tmp_path, capsys) -> None:

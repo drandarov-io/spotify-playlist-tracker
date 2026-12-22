@@ -196,14 +196,13 @@ def run_check(settings: AppSettings, force_summary: bool = False, raw_output: bo
 
 
 def run_scheduled(settings: AppSettings) -> int:
-    latest_exit_code = run_check(settings)
     while True:
+        run_check(settings)
         now = time.time()
         next_run = next_run_after(settings.runtime.schedule)
         sleep_seconds = max(next_run.timestamp() - now, 0)
         print(f"Next scheduled run at {next_run.isoformat().replace('+00:00', 'Z')}")
         time.sleep(sleep_seconds)
-        latest_exit_code = run_check(settings)
 
 
 def _send_auth_failure_webhook(settings: AppSettings, error_message: str) -> None:
@@ -213,7 +212,7 @@ def _send_auth_failure_webhook(settings: AppSettings, error_message: str) -> Non
     playlist_ids = ", ".join(settings.playlists.playlist_ids) if settings.playlists.playlist_ids else "none"
     markdown = "\n".join(
         [
-            "# WARNING: Spotify refresh token has expired or is invalid",
+            "# WARNING: Spotify authentication failed",
             "",
             "The tracker could not refresh the Spotify access token, so playlist fetch did not run.",
             "",
@@ -223,10 +222,6 @@ def _send_auth_failure_webhook(settings: AppSettings, error_message: str) -> Non
             f"- Playlist IDs: `{playlist_ids}`",
             f"- Auth file: `{settings.paths.token_file}`",
             "",
-            "## Action required",
-            "",
-            "Run `spotify-playlist-tracker authorize` on a machine where you can complete Spotify login and then redeploy the updated auth file to the server.",
-            "",
         ]
     )
 
@@ -234,7 +229,7 @@ def _send_auth_failure_webhook(settings: AppSettings, error_message: str) -> Non
         send_failure_webhook(
             webhook_url=settings.runtime.summary_webhook_url,
             title="Spotify Tracker Authentication Failure",
-            subtitle="Refresh token expired or invalid",
+            subtitle="Playlist check could not authenticate",
             markdown=markdown,
             timeout_seconds=settings.runtime.webhook_timeout_seconds,
             metadata={
@@ -245,6 +240,8 @@ def _send_auth_failure_webhook(settings: AppSettings, error_message: str) -> Non
         )
     except WebhookError as webhook_error:
         print(f"Failed to deliver auth failure webhook: {webhook_error}", file=sys.stderr)
+    else:
+        print("Spotify authentication failure webhook delivered.")
 
 
 def run_check_unavailable(settings: AppSettings) -> int:
